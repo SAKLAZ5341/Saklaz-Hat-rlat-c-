@@ -39,10 +39,22 @@ Dosya başına sınır 500 MB. Cloudflare'in ücretsiz KV alanı toplam 1 GB tut
 4. Worker → **Settings → Bindings → Add → KV namespace**: Variable name `NOTES`, alan olarak 1. adımdakini seç.
 5. Worker → **Settings → Variables and Secrets → Add**: Type **Secret**, Name `SYNC_KEY`, değer olarak kendi anahtarın.
 6. Worker'ın adresini (`https://saklaz-hatirlatici.….workers.dev`) iki uygulamaya da yaz.
+7. Claude'a söylediğin notlar için: **Storage & Databases → D1 → Create** ile `saklaz-hatirlatici-gelen` adında bir veritabanı aç (Claude senin adına da açabilir). Sonra Worker → **Settings → Bindings → Add → D1 database**: Variable name `INBOX`, veritabanı olarak bunu seç.
+
+## Claude'a söylediğin notlar
+
+Claude, notu `saklaz-hatirlatici-gelen` veritabanındaki `inbox` tablosuna yazar. Telefon ya da bilgisayar bir sonraki senkronda (en geç 15 dakika içinde, uygulamayı açınca hemen) notu alır, sunucu da tablodan siler. Hemen geçerli olan not telefonda bildirim olarak gelir.
+
+```sql
+INSERT INTO inbox (text, kind, due_at) VALUES ('Süt al', 'home', NULL);
+INSERT INTO inbox (text, kind, due_at) VALUES ('Toplantı', 'time', '2026-12-13T09:00:00+03:00');
+```
+
+`kind`: `none` (hemen, varsayılan), `time` (saatinde, `due_at` gerekir), `home` (eve varınca), `work` (işe girince), `pc` (bilgisayarı açınca). Tablo yoksa sunucu ilk senkronda kendisi oluşturur.
 
 ## Klasörler
 
 - `android/` telefon uygulaması (Kotlin)
 - `windows/` bilgisayar uygulaması (.NET 8, Windows)
-- `worker/` senkron sunucusu (Cloudflare Worker + KV)
+- `worker/` senkron sunucusu (Cloudflare Worker + KV, Claude notları için D1)
 - `logo/` logo

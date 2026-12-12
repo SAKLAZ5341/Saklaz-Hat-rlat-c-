@@ -6,6 +6,7 @@ import com.saklaz.hatirlatici.data.FileRef
 import com.saklaz.hatirlatici.data.Note
 import com.saklaz.hatirlatici.data.NoteStore
 import com.saklaz.hatirlatici.data.Prefs
+import com.saklaz.hatirlatici.remind.Notifier
 import com.saklaz.hatirlatici.remind.Reminders
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,7 +43,14 @@ object SyncClient {
             val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val notes = JSONObject(text).getJSONArray("notes")
             val remote = (0 until notes.length()).map { Note.fromJson(notes.getJSONObject(it)) }
+            val known = NoteStore.all(ctx).map { it.id }.toSet()
             if (NoteStore.merge(ctx, remote) > 0) Reminders.scheduleAll(ctx)
+            // İlk senkron hariç: başka yerden gelen ve hemen geçerli olan yeni notu bildir
+            if (prefs.lastSync > 0) {
+                remote.filter { it.id !in known && it.isActive }.forEach {
+                    Notifier.show(ctx, it, if (it.id.startsWith("inbox-")) "Claude'a söylediğin not" else "Yeni not")
+                }
+            }
             Attachments.cleanup(ctx, NoteStore.all(ctx))
             prefs.lastSync = System.currentTimeMillis()
             prefs.lastSyncError = ""

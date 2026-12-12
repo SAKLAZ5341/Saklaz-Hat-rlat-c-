@@ -1,5 +1,10 @@
 // Saklaz Hatırlatıcı – senkron sunucusu (Cloudflare Worker + KV)
 // Gerekenler: KV bağlantısı adı NOTES, gizli değişken (secret) SYNC_KEY.
+// İsteğe bağlı: D1 bağlantısı adı INBOX. Claude bu veritabanındaki "inbox"
+// tablosuna not yazar; sunucu her senkronda onları notlara katar ve tablodan siler.
+//   INSERT INTO inbox (text, kind, due_at) VALUES ('Süt al', 'home', NULL);
+//   kind: none | time | home | work | pc   (boşsa none)
+//   due_at: yalnızca time için, '2026-12-13T09:00:00+03:00' ya da milisaniye
 //
 // POST /sync   { notes: [Note...] }  -> { notes: [tüm notlar], serverTime }
 // GET  /sync                        -> { notes: [tüm notlar], serverTime }
@@ -46,6 +51,49 @@ function clean(n) {
   };
 }
 
+const INBOX_SQL = `CREATE TABLE IF NOT EXISTS inbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  text TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'none',
+  due_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`;
+
+const KIND_ALIAS = { "": "none", yok: "none", saat: "time", zaman: "time", ev: "home", "iş": "work", is: "work", bilgisayar: "pc" };
+
+function parseDue(v) {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v === "number" && isFinite(v)) return Math.floor(v);
+  const s = String(v).trim();
+  if (/^\d{10,14}$/.test(s)) return Number(s);
+  const t = Date.parse(s);
+  return isNaN(t) ? null : t;
+}
+
+// D1 gelen kutusundaki notları notlara katar. Katılan en büyük satır numarasını döner.
+async function pullInbox(env, stored) {
+  if (!env.INBOX) return 0;
+  await env.INBOX.prepare(INBOX_SQL).run();
+  const { results } = await env.INBOX.prepare("SELECT id, text, kind, due_at FROM inbox ORDER BY id LIMIT 200").all();
+  let maxId = 0;
+  const now = Date.now();
+  for (const r of results || []) {
+    maxId = Math.max(maxId, Number(r.id) || 0);
+    const text = String(r.text ?? "").trim();
+    const id = "inbox-" + r.id;
+    if (!text || stored[id]) continue;
+    let kind = String(r.kind ?? "none").trim().toLocaleLowerCase("tr");
+    kind = KIND_ALIAS[kind] || kind;
+    if (!["none", "time", "home", "work", "pc"].includes(kind)) kind = "none";
+    let dueAt = kind === "time" ? parseDue(r.due_at) : null;
+    if (kind === "time" && dueAt === null) kind = "none";
+    const firedAt = kind === "none" || (kind === "time" && dueAt <= now) ? now : null;
+    const n = clean({ id, text, trigger: kind, dueAt, firedAt, createdAt: now, updatedAt: now, files: [] });
+    if (n) stored[id] = n;
+  }
+  return maxId;
+}
+
 async function deleteFiles(env, note) {
   for (const f of note.files || []) {
     for (let i = 0; i < (f.chunks || 1); i++) await env.NOTES.delete(`f:${f.id}:${i}`);
@@ -81,6 +129,9 @@ export default {
 
     const stored = (await env.NOTES.get(KEY, "json")) || {};
     let changed = false;
+    let inboxMax = 0;
+    try { inboxMax = await pullInbox(env, stored); } catch (e) { inboxMax = 0; }
+    if (inboxMax > 0) changed = true;
 
     if (request.method === "POST") {
       let body;
@@ -110,6 +161,10 @@ export default {
       if (n.deleted && n.updatedAt < limit) { delete stored[id]; changed = true; }
     }
     if (changed) await env.NOTES.put(KEY, JSON.stringify(stored));
+    // Notlar kaydedildikten sonra gelen kutusunu boşalt (yarıda kalırsa aynı not iki kez eklenmez)
+    if (inboxMax > 0) {
+      try { await env.INBOX.prepare("DELETE FROM inbox WHERE id <= ?").bind(inboxMax).run(); } catch (e) {}
+    }
     return json({ notes: Object.values(stored), serverTime: Date.now() });
   },
 };
