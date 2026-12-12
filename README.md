@@ -9,6 +9,13 @@ Not yazarken ne zaman hatırlatılacağını seçersin:
 - **Belirli bir saatte:** o saatte telefon titrer, bilgisayarda bildirim çıkar.
 - **Hemen:** not hemen etkin olur.
 
+Nota **resim, video ya da PDF** da ekleyebilirsin; dosya diğer cihaza da geçer:
+
+- **Telefonda:** notu açıp "Resim, video ya da PDF ekle"ye bas. Ya da galeride, dosyalarda **Paylaş → Saklaz Hatırlatıcı** de, yeni not açılır.
+- **Bilgisayarda:** notta "Dosya ekle"ye bas ya da dosyayı listeye sürükleyip bırak. Telefondan gelen dosyalar kendiliğinden **Belgeler\Saklaz Hatırlatıcı** klasörüne iner.
+
+Dosya başına sınır 500 MB. Cloudflare'in ücretsiz KV alanı toplam 1 GB tutar, büyük videoları işin bitince nottan kaldırırsan yer açılır.
+
 "Tamamlandı" demediğin sürece not her sabah ve akşam (varsayılan 09:00 ve 20:00) yeniden gelir.
 
 ## İndir

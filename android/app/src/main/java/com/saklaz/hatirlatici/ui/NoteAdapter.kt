@@ -36,7 +36,7 @@ class NoteAdapter(
         h.b.text.paintFlags = if (n.done) h.b.text.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
         else h.b.text.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
         h.b.text.alpha = if (n.done) 0.5f else 1f
-        h.b.meta.text = describe(n)
+        h.b.meta.text = describe(n) + if (n.files.isEmpty()) "" else " · ${n.files.size} dosya"
         h.b.meta.setTextColor(
             ContextCompat.getColor(ctx, if (n.isActive) R.color.accent else R.color.brand)
         )

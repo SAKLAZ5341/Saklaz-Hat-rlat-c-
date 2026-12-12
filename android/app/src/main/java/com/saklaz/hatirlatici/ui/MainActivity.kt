@@ -4,19 +4,27 @@ import android.Manifest
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.RadioButton
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.saklaz.hatirlatici.R
+import com.saklaz.hatirlatici.data.Attachments
+import com.saklaz.hatirlatici.data.FileRef
 import com.saklaz.hatirlatici.data.Note
+import com.saklaz.hatirlatici.data.asSize
 import com.saklaz.hatirlatici.data.NoteStore
 import com.saklaz.hatirlatici.data.Prefs
 import com.saklaz.hatirlatici.data.Trigger
@@ -34,6 +42,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var b: ActivityMainBinding
     private lateinit var adapter: NoteAdapter
     private val listener: () -> Unit = { runOnUiThread { refresh() } }
+
+    // Açık not penceresinin dosya listesi
+    private var dialogFiles: MutableList<FileRef>? = null
+    private var renderFiles: (() -> Unit)? = null
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        importUris(uris)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +84,56 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
+        }
+        if (savedInstanceState == null) handleShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    /** Başka uygulamadan "Paylaş > Saklaz Hatırlatıcı" ile gelen dosya ve yazıları yeni nota koyar. */
+    @Suppress("DEPRECATION")
+    private fun handleShare(i: Intent?) {
+        if (i == null) return
+        val uris: List<Uri> = when (i.action) {
+            Intent.ACTION_SEND -> listOfNotNull(i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+            Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> return
+        }
+        val text = i.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        i.action = null
+        showNoteDialog(null, text, uris)
+    }
+
+    private fun importUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        lifecycleScope.launch {
+            var failed = 0
+            for (u in uris) {
+                val ref = withContext(Dispatchers.IO) { runCatching { Attachments.import(applicationContext, u) }.getOrNull() }
+                if (ref == null) failed++ else dialogFiles?.add(ref)
+                renderFiles?.invoke()
+            }
+            if (failed > 0) Toast.makeText(
+                this@MainActivity,
+                "$failed dosya eklenemedi (en çok 500 MB olabilir)",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private fun openFile(ref: FileRef) {
+        if (Attachments.isLocal(this, ref)) {
+            Attachments.open(this, ref)
+            return
+        }
+        Toast.makeText(this, "İndiriliyor: " + ref.name, Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val err = withContext(Dispatchers.IO) { SyncClient.download(applicationContext, ref) }
+            if (err == null) Attachments.open(this@MainActivity, ref)
+            else Toast.makeText(this@MainActivity, err, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -123,9 +188,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showNoteDialog(existing: Note?) {
+    private fun showNoteDialog(existing: Note?, sharedText: String = "", sharedUris: List<Uri> = emptyList()) {
         val d = DialogNoteBinding.inflate(layoutInflater)
-        d.text.setText(existing?.text ?: "")
+        d.text.setText(existing?.text ?: sharedText)
+        val files = (existing?.files ?: emptyList()).toMutableList()
+        dialogFiles = files
+        val pad = (8 * resources.displayMetrics.density).toInt()
+        fun render() {
+            d.files.removeAllViews()
+            files.forEach { ref ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val name = TextView(this).apply {
+                    text = ref.name + "  (" + ref.size.asSize() + ")"
+                    setPadding(0, pad, pad, pad)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.brand))
+                    setOnClickListener { openFile(ref) }
+                }
+                row.addView(name, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                val remove = TextView(this).apply {
+                    text = "Kaldır"
+                    setPadding(pad, pad, 0, pad)
+                    setOnClickListener {
+                        files.remove(ref)
+                        render()
+                    }
+                }
+                row.addView(remove)
+                d.files.addView(row)
+            }
+        }
+        renderFiles = { render() }
+        render()
+        d.addFile.setOnClickListener { pickFiles.launch(arrayOf("*/*")) }
+        importUris(sharedUris)
         var dueAt: Long? = existing?.dueAt
         val buttons = HashMap<Int, Trigger>()
         Trigger.entries.forEach { t ->
@@ -167,11 +265,20 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Kaydet", null)
             .setNegativeButton("Vazgeç", null)
             .create()
+        dialog.setOnDismissListener {
+            if (dialogFiles === files) {
+                dialogFiles = null
+                renderFiles = null
+            }
+        }
         dialog.setOnShowListener {
             dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val text = d.text.text?.toString()?.trim().orEmpty()
                 val t = selected()
-                if (text.isEmpty()) {
+                if (text.isEmpty() && files.isNotEmpty()) {
+                    d.text.setText(files.joinToString(", ") { it.name })
+                }
+                if (d.text.text.isNullOrBlank()) {
                     d.text.error = "Not boş olamaz"
                     return@setOnClickListener
                 }
@@ -180,8 +287,10 @@ class MainActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 val triggerChanged = existing != null && (existing.trigger != t || existing.dueAt != dueAt)
-                val note = (existing ?: Note(text = text)).copy(
-                    text = text,
+                val finalText = d.text.text?.toString()?.trim().orEmpty()
+                val note = (existing ?: Note(text = finalText)).copy(
+                    text = finalText,
+                    files = files.toList(),
                     trigger = t,
                     dueAt = if (t == Trigger.TIME) dueAt else null,
                     firedAt = if (existing == null || triggerChanged) null else existing.firedAt,

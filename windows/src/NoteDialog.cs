@@ -7,10 +7,11 @@ public class NoteDialog : Form
     private readonly ComboBox _trigger = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top, Font = Ui.Base };
     private readonly DateTimePicker _due = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "dd.MM.yyyy  HH:mm", Dock = DockStyle.Top, Font = Ui.Base };
     private readonly Label _hint = new() { Dock = DockStyle.Top, AutoSize = false, Height = 44, ForeColor = Color.DimGray, Font = new Font("Segoe UI", 9f) };
+    private readonly ListBox _files = new() { Dock = DockStyle.Top, Height = 86, Font = Ui.Base, IntegralHeight = false };
     public Note Result { get; private set; }
     private readonly Note? _existing;
 
-    public NoteDialog(Note? existing)
+    public NoteDialog(Note? existing, IEnumerable<string>? dropped = null)
     {
         _existing = existing;
         Result = existing?.Copy() ?? new Note();
@@ -19,7 +20,7 @@ public class NoteDialog : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(440, 330);
+        ClientSize = new Size(460, 480);
         Font = Ui.Base;
         Padding = new Padding(16);
 
@@ -39,7 +40,35 @@ public class NoteDialog : Form
         AcceptButton = null;
         CancelButton = cancel;
 
+        var fileButtons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, FlowDirection = FlowDirection.LeftToRight };
+        var addFile = Ui.MakeButton("Dosya ekle");
+        var openFile = Ui.MakeButton("Aç");
+        var removeFile = Ui.MakeButton("Kaldır");
+        addFile.Click += (_, _) => PickFiles();
+        openFile.Click += (_, _) => OpenSelected();
+        removeFile.Click += (_, _) =>
+        {
+            if (_files.SelectedIndex < 0) return;
+            Result.Files.RemoveAt(_files.SelectedIndex);
+            RenderFiles();
+        };
+        _files.DoubleClick += (_, _) => OpenSelected();
+        fileButtons.Controls.Add(addFile);
+        fileButtons.Controls.Add(openFile);
+        fileButtons.Controls.Add(removeFile);
+
+        AllowDrop = true;
+        DragEnter += (_, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy; };
+        DragDrop += (_, e) => { if (e.Data?.GetData(DataFormats.FileDrop) is string[] paths) AddFiles(paths); };
+        _files.AllowDrop = true;
+        _files.DragEnter += (_, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy; };
+        _files.DragDrop += (_, e) => { if (e.Data?.GetData(DataFormats.FileDrop) is string[] paths) AddFiles(paths); };
+
         // Dock=Top olanlarda en son eklenen en üstte durur.
+        Controls.Add(new Label { Text = "Eklediğin dosyalar telefona da geçer. Dosyaları buraya sürükleyip bırakabilirsin.", Dock = DockStyle.Top, Height = 40, ForeColor = Color.DimGray, Font = new Font("Segoe UI", 9f) });
+        Controls.Add(fileButtons);
+        Controls.Add(_files);
+        Controls.Add(new Label { Text = "Dosyalar (resim, video, PDF)", Dock = DockStyle.Top, Height = 30, Font = Ui.Bold, TextAlign = ContentAlignment.BottomLeft });
         Controls.Add(_hint);
         Controls.Add(_due);
         Controls.Add(_trigger);
@@ -49,6 +78,53 @@ public class NoteDialog : Form
         Controls.Add(buttons);
         _trigger.SelectedIndexChanged += (_, _) => UpdateUi();
         UpdateUi();
+        RenderFiles();
+        if (dropped != null) AddFiles(dropped);
+    }
+
+    private void RenderFiles()
+    {
+        _files.Items.Clear();
+        foreach (var f in Result.Files)
+            _files.Items.Add($"{f.Name}  ({f.SizeText}){(Attachments.LocalPath(f) == null ? "  · henüz inmedi" : "")}");
+    }
+
+    private void PickFiles()
+    {
+        using var d = new OpenFileDialog
+        {
+            Multiselect = true,
+            Title = "Nota dosya ekle",
+            Filter = "Tüm dosyalar|*.*|Resimler|*.jpg;*.jpeg;*.png;*.gif;*.webp;*.heic|Videolar|*.mp4;*.mov;*.mkv;*.webm;*.3gp|PDF|*.pdf",
+        };
+        if (d.ShowDialog(this) == DialogResult.OK) AddFiles(d.FileNames);
+    }
+
+    private void AddFiles(IEnumerable<string> paths)
+    {
+        var failed = new List<string>();
+        UseWaitCursor = true;
+        foreach (var p in paths)
+        {
+            if (Directory.Exists(p)) { failed.Add(Path.GetFileName(p) + " (klasör)"); continue; }
+            try
+            {
+                if (Attachments.Import(p) is FileRef f) Result.Files.Add(f);
+                else failed.Add(Path.GetFileName(p) + " (500 MB'tan büyük)");
+            }
+            catch (Exception e) { failed.Add(Path.GetFileName(p) + " (" + e.Message + ")"); }
+        }
+        UseWaitCursor = false;
+        RenderFiles();
+        if (failed.Count > 0) MessageBox.Show(this, "Eklenemedi:\n" + string.Join("\n", failed), "Saklaz Hatırlatıcı");
+    }
+
+    private void OpenSelected()
+    {
+        if (_files.SelectedIndex < 0 || _files.SelectedIndex >= Result.Files.Count) return;
+        var f = Result.Files[_files.SelectedIndex];
+        if (Attachments.LocalPath(f) is string path) Attachments.Open(path);
+        else MessageBox.Show(this, "Bu dosya henüz bilgisayara inmedi. Biraz sonra ya da \"Eşitle\"ye bastıktan sonra tekrar dene.", "Saklaz Hatırlatıcı");
     }
 
     private string SelectedCode => Triggers.All[Math.Max(0, _trigger.SelectedIndex)].Code;
@@ -70,6 +146,7 @@ public class NoteDialog : Form
     private void Accept()
     {
         var text = _text.Text.Trim();
+        if (text.Length == 0 && Result.Files.Count > 0) text = string.Join(", ", Result.Files.Select(f => f.Name));
         if (text.Length == 0)
         {
             MessageBox.Show(this, "Not boş olamaz.", "Saklaz Hatırlatıcı");

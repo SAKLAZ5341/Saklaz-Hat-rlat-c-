@@ -35,12 +35,15 @@ public class MainForm : Form
         add.FlatAppearance.BorderColor = Ui.Accent;
         var settings = Ui.MakeButton("Ayarlar");
         var sync = Ui.MakeButton("Eşitle");
+        var folder = Ui.MakeButton("Dosyalar");
+        folder.Click += (_, _) => Attachments.OpenFolder();
         add.Click += (_, _) => AddNote();
         settings.Click += (_, _) => { using var f = new SettingsForm(); f.ShowDialog(this); RefreshList(); };
         sync.Click += async (_, _) => { var e = await SyncClient.RunAsync(); RefreshList(); if (e != null) MessageBox.Show(this, e, "Saklaz Hatırlatıcı"); };
         buttons.Controls.Add(add);
         buttons.Controls.Add(settings);
         buttons.Controls.Add(sync);
+        buttons.Controls.Add(folder);
         top.Controls.Add(buttons);
         top.Controls.Add(title);
 
@@ -59,6 +62,12 @@ public class MainForm : Form
         var menu = new ContextMenuStrip();
         menu.Items.Add("Düzenle", null, (_, _) => EditSelected());
         menu.Items.Add("Sil", null, (_, _) => DeleteSelected());
+        menu.Items.Add("Dosya klasörünü aç", null, (_, _) => Attachments.OpenFolder());
+
+        // Dosyaları listeye sürükleyip bırakınca yeni not açılır.
+        _list.AllowDrop = true;
+        _list.DragEnter += (_, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy; };
+        _list.DragDrop += (_, e) => { if (e.Data?.GetData(DataFormats.FileDrop) is string[] paths) AddNote(paths); };
         _list.ContextMenuStrip = menu;
 
         Controls.Add(_list);
@@ -109,9 +118,11 @@ public class MainForm : Form
         if (_list.Items.Count == 0) _status.Text = "Henüz not yok. \"+ Not ekle\" ile başla.  " + _status.Text;
     }
 
-    public void AddNote()
+    public void AddNote() => AddNote(null);
+
+    public void AddNote(IEnumerable<string>? files)
     {
-        using var d = new NoteDialog(null);
+        using var d = new NoteDialog(null, files);
         if (d.ShowDialog(this) != DialogResult.OK) return;
         Engine.Save(d.Result);
         _ = SyncClient.RunAsync();

@@ -1,5 +1,6 @@
 package com.saklaz.hatirlatici.data
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
@@ -27,6 +28,7 @@ data class Note(
     val deleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    val files: List<FileRef> = emptyList(),
 ) {
     val isActive: Boolean get() = firedAt != null && !done && !deleted
     val isWaiting: Boolean get() = firedAt == null && !done && !deleted
@@ -41,6 +43,7 @@ data class Note(
         put("deleted", deleted)
         put("createdAt", createdAt)
         put("updatedAt", updatedAt)
+        put("files", JSONArray().apply { files.forEach { put(it.toJson()) } })
     }
 
     companion object {
@@ -57,6 +60,40 @@ data class Note(
             deleted = o.optBoolean("deleted", false),
             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
             updatedAt = o.optLong("updatedAt", 0L),
+            files = o.optJSONArray("files")?.let { a -> (0 until a.length()).map { FileRef.fromJson(a.getJSONObject(it)) } } ?: emptyList(),
         )
     }
+}
+
+/** Nota eklenmiş dosya (resim, video, PDF...). İçeriği sunucuda parça parça durur. */
+data class FileRef(
+    val id: String = "file-" + UUID.randomUUID().toString(),
+    val name: String,
+    val size: Long,
+    val mime: String,
+    val chunks: Int,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id); put("name", name); put("size", size); put("mime", mime); put("chunks", chunks)
+    }
+
+    companion object {
+        const val CHUNK = 8 * 1024 * 1024
+
+        fun chunksFor(size: Long): Int = maxOf(1, ((size + CHUNK - 1) / CHUNK).toInt())
+
+        fun fromJson(o: JSONObject) = FileRef(
+            id = o.getString("id"),
+            name = o.optString("name", "dosya"),
+            size = o.optLong("size", 0L),
+            mime = o.optString("mime", "application/octet-stream"),
+            chunks = o.optInt("chunks", 1),
+        )
+    }
+}
+
+fun Long.asSize(): String = when {
+    this >= 1024L * 1024 -> String.format("%.1f MB", this / 1048576.0)
+    this >= 1024 -> "${this / 1024} KB"
+    else -> "$this B"
 }

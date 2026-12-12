@@ -39,13 +39,25 @@ public class Note
     public bool Deleted { get; set; }
     public long CreatedAt { get; set; } = Clock.Now;
     public long UpdatedAt { get; set; } = Clock.Now;
+    public List<FileRef> Files { get; set; } = new();
 
     [JsonIgnore] public bool IsActive => FiredAt != null && !Done && !Deleted;
     [JsonIgnore] public bool IsWaiting => FiredAt == null && !Done && !Deleted;
 
-    public Note Copy() => (Note)MemberwiseClone();
+    public Note Copy()
+    {
+        var c = (Note)MemberwiseClone();
+        c.Files = new List<FileRef>(Files ?? new());
+        return c;
+    }
 
     public string Describe()
+    {
+        var files = Files is { Count: > 0 } ? $" · {Files.Count} dosya" : "";
+        return DescribeTrigger() + files;
+    }
+
+    private string DescribeTrigger()
     {
         if (Done) return "Tamamlandı";
         var what = Trigger == Triggers.Time && DueAt != null
@@ -55,6 +67,21 @@ public class Note
         if (IsWaiting) return what + " · bekliyor";
         return what;
     }
+}
+
+/// <summary>Nota eklenmiş dosya. İçeriği sunucuda 8 MB'lık parçalar halinde durur.</summary>
+public class FileRef
+{
+    public const int Chunk = 8 * 1024 * 1024;
+    public string Id { get; set; } = "file-" + Guid.NewGuid();
+    public string Name { get; set; } = "dosya";
+    public long Size { get; set; }
+    public string Mime { get; set; } = "application/octet-stream";
+    public int Chunks { get; set; } = 1;
+
+    public static int ChunksFor(long size) => (int)Math.Max(1, (size + Chunk - 1) / Chunk);
+
+    public string SizeText => Size >= 1024 * 1024 ? $"{Size / 1048576.0:0.0} MB" : Size >= 1024 ? $"{Size / 1024} KB" : $"{Size} B";
 }
 
 public class AppSettings
