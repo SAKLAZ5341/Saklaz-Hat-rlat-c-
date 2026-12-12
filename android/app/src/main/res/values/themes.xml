@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Hatirlatici" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/brand</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorTertiary">@color/accent</item>
+    </style>
+</resources>

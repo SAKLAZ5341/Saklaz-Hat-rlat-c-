@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="@color/brand"
+        app:titleTextColor="@android:color/white"
+        app:title="@string/settings" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView style="@style/TextAppearance.Material3.TitleMedium" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Yerler" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Evdeyken ya da işteyken düğmeye bas. O anki konumun kaydedilir."
+                android:textSize="13sp" />
+
+            <TextView android:id="@+id/homeStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/setHome" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Şu anki konumu EV olarak kaydet" />
+
+            <TextView android:id="@+id/workStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/setWork" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Şu anki konumu İŞ olarak kaydet" />
+
+            <TextView android:id="@+id/geoStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="13sp" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/bgPermission" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Konuma her zaman izin ver" />
+
+            <TextView style="@style/TextAppearance.Material3.TitleMedium" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="Sabah ve akşam hatırlatması" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Bitmemiş notlar bu saatlerde yeniden gelir." android:textSize="13sp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <com.google.android.material.button.MaterialButton android:id="@+id/morning" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginEnd="4dp" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/evening" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="4dp" />
+            </LinearLayout>
+
+            <TextView style="@style/TextAppearance.Material3.TitleMedium" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="Bilgisayarla senkron" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Bilgisayar uygulamasında da aynı adres ve anahtar yazılı olmalı." android:textSize="13sp" />
+            <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:hint="Sunucu adresi">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/syncUrl" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textUri" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:hint="Anahtar">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/syncKey" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="text" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <com.google.android.material.button.MaterialButton android:id="@+id/saveSync" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kaydet ve şimdi eşitle" />
+            <TextView android:id="@+id/syncResult" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" />
+
+            <TextView style="@style/TextAppearance.Material3.TitleMedium" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="Pil" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Bazı telefonlar pil tasarrufu için hatırlatmaları geciktirir. Kısıtlamayı kaldırmak hatırlatmaların zamanında gelmesini sağlar." android:textSize="13sp" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/battery" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pil kısıtlamasını kaldır" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
