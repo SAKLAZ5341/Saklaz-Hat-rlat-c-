@@ -1,0 +1,49 @@
+name: Bilgisayar kurulumu
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'windows/**', '.github/workflows/windows.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Uygulamayı derle
+        run: dotnet publish src/SaklazHatirlatici.csproj -c Release -o publish -p:Version=1.0.${{ github.run_number }}
+
+      - name: Inno Setup kur
+        run: choco install innosetup -y --no-progress
+
+      - name: Kurulum dosyasını hazırla
+        env:
+          APP_VERSION: 1.0.${{ github.run_number }}
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
+          Copy-Item out\SaklazHatirlatici-Kurulum.exe "out\SaklazHatirlatici-Kurulum-${{ github.run_number }}.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SaklazHatirlatici-windows
+          path: windows/out/SaklazHatirlatici-Kurulum-*.exe
+
+      - name: Sürüm olarak yayınla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bilgisayar-${{ github.run_number }}
+          name: Bilgisayar ${{ github.run_number }}
+          body: "Bilgisayara kurmak için aşağıdaki SaklazHatirlatici-Kurulum dosyasını indirip çalıştır."
+          files: windows/out/SaklazHatirlatici-Kurulum-*.exe
