@@ -69,6 +69,14 @@ object Engine {
         SyncWorker.now(ctx)
     }
 
+    /** Bildirimdeki "1 saat ertele": not bir saat sonra yeniden gelir. */
+    fun snooze(ctx: Context, noteId: String, delayMs: Long = 60 * 60 * 1000L) {
+        val n = NoteStore.get(ctx, noteId) ?: return
+        if (n.done || n.deleted) return
+        Notifier.cancel(ctx, noteId)
+        save(ctx, n.copy(trigger = Trigger.TIME, dueAt = System.currentTimeMillis() + delayMs, firedAt = null))
+    }
+
     fun delete(ctx: Context, noteId: String) {
         val now = System.currentTimeMillis()
         NoteStore.update(ctx) { n -> if (n.id == noteId) n.copy(deleted = true, updatedAt = now) else null }

@@ -45,6 +45,11 @@ object Notifier {
             Intent(ctx, ActionReceiver::class.java).setAction(ActionReceiver.ACTION_DONE).putExtra("id", note.id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val snooze = PendingIntent.getBroadcast(
+            ctx, nid + 1,
+            Intent(ctx, ActionReceiver::class.java).setAction(ActionReceiver.ACTION_SNOOZE).putExtra("id", note.id),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(ContextCompat.getColor(ctx, R.color.brand))
@@ -57,6 +62,7 @@ object Notifier {
             .setAutoCancel(false)
             .setContentIntent(open)
             .addAction(0, "Tamamlandı", done)
+            .addAction(0, "1 saat ertele", snooze)
             .build()
         try {
             NotificationManagerCompat.from(ctx).notify(nid, n)
